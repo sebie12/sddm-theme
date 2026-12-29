@@ -1,7 +1,5 @@
-import QtQuick 2.15
-import QtQuick.Layouts 1.15
-import QtQuick.Controls 2.15
-import QtGraphicalEffects 1.15
+import QtQuick
+import QtQuick.Layouts
 import "components"
 
 Rectangle {
@@ -12,8 +10,8 @@ Rectangle {
     focus: true
 
     // State Management
-    property bool isUnlocked: false
     property color finalClockColor: "transparent"
+    property color accentColor: "#52525b"
     property bool readyToReveal: false
 
     // MASTER INDICES
@@ -33,8 +31,8 @@ Rectangle {
     function activeSessionName() {
         try {
             if (sessionModel && sessionModel.count > 0) {
-                var idx = sessionModel.index(container.sessionIdx, 0)
-                var n = sessionModel.data(idx, Qt.UserRole + 4) || sessionModel.data(idx, Qt.DisplayRole)
+                const idx = sessionModel.index(container.sessionIdx, 0)
+                const n = sessionModel.data(idx, Qt.UserRole + 4) || sessionModel.data(idx, Qt.DisplayRole)
                 if (n) return cleanSessionName(n)
             }
         } catch(e) {}
@@ -44,28 +42,27 @@ Rectangle {
     Component.onCompleted: {
         if (userModel.lastIndex >= 0) userIdx = userModel.lastIndex
         if (sessionModel.lastIndex >= 0) sessionIdx = sessionModel.lastIndex
+        focusTimer.start()
     }
 
-    FontLoader { id: ndotFont; source: "assets/fonts/Ndot-57-Aligned.ttf"; }
-    FontLoader { id: symbolFont; source: "assets/fonts/SymbolsNerdFont.ttf" }
-    property string globalFont: ndotFont.status == FontLoader.Ready ? ndotFont.name : "monospace"
+    FontMetrics { id: systemFont }
+    property string globalFont: systemFont.font.family
+
+    FontLoader { id: sfDisplayBold; source: "assets/fonts/SF-Pro-Display-Bold.otf" }
+    FontLoader { id: sfDisplayRegular; source: "assets/fonts/SF-Pro-Display-Regular.otf" }
+    FontLoader { id: sfDisplayMedium; source: "assets/fonts/SF-Pro-Display-Medium.otf" }
+    property string clockFont: sfDisplayBold.status === FontLoader.Ready ? sfDisplayBold.name : globalFont
+    property string dateFont: sfDisplayRegular.status === FontLoader.Ready ? sfDisplayRegular.name : globalFont
 
     Image {
         id: bgSource
         anchors.fill: parent
-        source: config.background || "assets/images/background.jpg"
+        source: config.background || "assets/images/image.png"
         fillMode: Image.PreserveAspectCrop
-        visible: false
         onStatusChanged: if (status == Image.Ready) brightnessTimer.start()
     }
 
-    FastBlur {
-        anchors.fill: bgSource
-        source: bgSource
-        radius: 48
-    }
-
-    Timer { id: brightnessTimer; interval: 800; onTriggered: brightnessCanvas.requestPaint() }
+    Timer { id: brightnessTimer; interval: 100; onTriggered: brightnessCanvas.requestPaint() }
 
     Canvas {
         id: brightnessCanvas
@@ -75,110 +72,173 @@ Rectangle {
             var ctx = getContext("2d")
             ctx.drawImage(bgSource, 0, 0, width, height)
             var data = ctx.getImageData(0, 0, width, height).data
-            var r = 0, g = 0, b = 0
-            for (var i = 0; i < data.length; i += 4) { r += data[i]; g += data[i+1]; b += data[i+2] }
-            var luminance = (0.299 * (r/(data.length/4)) + 0.587 * (g/(data.length/4)) + 0.114 * (b/(data.length/4))) / 255
+            var totalPixels = data.length / 4
+            var rSum = 0, gSum = 0, bSum = 0
 
-            // 1. STEP ONE: CALCULATE AND ASSIGN COLOR
+            // 12 hue buckets for dominant accent extraction
+            var bins = 12
+            var binWeight = new Array(bins).fill(0)
+            var binR = new Array(bins).fill(0)
+            var binG = new Array(bins).fill(0)
+            var binB = new Array(bins).fill(0)
+
+            for (let i = 0; i < data.length; i += 4) {
+                var pr = data[i]
+                var pg = data[i + 1]
+                var pb = data[i + 2]
+                rSum += pr; gSum += pg; bSum += pb
+
+                var rn = pr / 255, gn = pg / 255, bn = pb / 255
+                var max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn)
+                var d = max - min
+                var l = (max + min) / 2
+                if (d > 0.08 && l > 0.08 && l < 0.92) {
+                    var s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+                    var h = 0
+                    if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6
+                    else if (max === gn) h = ((bn - rn) / d + 2) / 6
+                    else h = ((rn - gn) / d + 4) / 6
+
+                    var bin = Math.floor(h * bins) % bins
+                    var w = s * (1 - Math.abs(2 * l - 1) * 0.6)
+                    binWeight[bin] += w
+                    binR[bin] += rn * w
+                    binG[bin] += gn * w
+                    binB[bin] += bn * w
+                }
+            }
+
+            var luminance = (0.299 * (rSum / totalPixels) + 0.587 * (gSum / totalPixels) + 0.114 * (bSum / totalPixels)) / 255
+
+            // 1. STEP ONE: CALCULATE AND ASSIGN CLOCK COLOR
             container.finalClockColor = (luminance > 0.5) ? "black" : "white"
-            console.log("Calculated Color: " + container.finalClockColor)
 
-            // 2. STEP TWO: WAIT FOR PROPERTY TO SETTLE BEFORE REVEAL
+            // 2. STEP TWO: EXTRACT DOMINANT ACCENT COLOR
+            var bestBin = -1
+            var bestWeight = 0
+            for (let b = 0; b < bins; b++) {
+                if (binWeight[b] > bestWeight) {
+                    bestWeight = binWeight[b]
+                    bestBin = b
+                }
+            }
+            if (bestBin >= 0 && bestWeight > 0.2) {
+                var ar = binR[bestBin] / bestWeight
+                var ag = binG[bestBin] / bestWeight
+                var ab = binB[bestBin] / bestWeight
+                var amax = Math.max(ar, ag, ab), amin = Math.min(ar, ag, ab)
+                var ad = amax - amin
+                var al = (amax + amin) / 2
+                var as = ad === 0 ? 0 : (al > 0.5 ? ad / (2 - amax - amin) : ad / (amax + amin))
+                var ah = 0
+                if (ad > 0) {
+                    if (amax === ar) ah = ((ag - ab) / ad + (ag < ab ? 6 : 0)) / 6
+                    else if (amax === ag) ah = ((ab - ar) / ad + 2) / 6
+                    else ah = ((ar - ag) / ad + 4) / 6
+                }
+                var finalS = Math.min(0.85, Math.max(0.4, as))
+                var finalL = Math.min(0.60, Math.max(0.44, al))
+                container.accentColor = Qt.hsla(ah, finalS, finalL, 1.0)
+            } else {
+                container.accentColor = (luminance > 0.5) ? "#27272a" : "#71717a"
+            }
+
+            console.log("Calculated Color: " + container.finalClockColor + ", Accent: " + container.accentColor)
+
+            // 3. STEP THREE: WAIT FOR PROPERTIES TO SETTLE BEFORE REVEAL
             revealTimer.start()
         }
     }
 
     Timer {
         id: revealTimer
-        interval: 800 // Increased delay for a more cinematic reveal
+        interval: 150
         onTriggered: container.readyToReveal = true
     }
 
     Rectangle {
-        anchors.fill: parent; color: "black"; opacity: container.isUnlocked ? 0.45 : 0.15
-        Behavior on opacity { NumberAnimation { duration: 400 } }
-    }
-
-    MouseArea { anchors.fill: parent; onClicked: container.isUnlocked = true; enabled: !container.isUnlocked }
-    Keys.onPressed: (event) => {
-        if (!container.isUnlocked) {
-            container.isUnlocked = true;
-            event.accepted = true;
-        }
+        anchors.fill: parent; color: "black"; opacity: 0.35
     }
 
     // THE CLOCK
     Clock {
         id: clock
         anchors.top: parent.top; anchors.left: parent.left; anchors.margins: 80
-        symbolFontName: symbolFont.name; fontName: container.globalFont
+        fontName: container.clockFont
+        dateFontName: container.dateFont
         textColor: container.finalClockColor
 
         visible: container.readyToReveal
-        opacity: visible ? (container.isUnlocked ? 0.4 : 1.0) : 0.0
+        opacity: visible ? 1.0 : 0.0
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 1200;
+                duration: 600;
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
     }
 
     LoginPanel {
         id: loginPanel
-        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 82; width: 430
+        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 72; width: 300
         fontName: container.globalFont; textColor: "white"
+        accentColor: container.accentColor
         userIndex: container.userIdx; sessionIndex: container.sessionIdx
-        onUserSelected: container.userIdx = index
-        opacity: container.isUnlocked ? 1.0 : 0.0; visible: opacity > 0; scale: container.isUnlocked ? 1.0 : 0.95
-        Behavior on opacity { NumberAnimation { duration: 350 } }
-        Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
-        onVisibleChanged: if (visible) focusTimer.start(); else { loginPanel.reset(); container.sessionDropdownOpen = false }
+        onUserSelected: (index) => { container.userIdx = index }
     }
 
     Item {
         id: sessionSelector
-        width: 240; height: sessionDropdown.open ? sessionDropdown.height + sessionButton.height + 10 : sessionButton.height
+        width: 220; height: sessionDropdown.open ? sessionDropdown.height + sessionButton.height + 10 : sessionButton.height
         anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 50
-        opacity: container.readyToReveal ? (container.isUnlocked ? 0.5 : 1.0) : 0.0; visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 350 } }
+        visible: sessionModel ? sessionModel.count > 1 : false
 
         Rectangle {
             id: sessionDropdown
             property bool open: container.sessionDropdownOpen
-            width: parent.width; height: Math.min(200, (sessionModel ? sessionModel.count : 0) * 50 + 20)
+            width: parent.width; height: Math.min(200, (sessionModel ? sessionModel.count : 0) * 44 + 16)
             anchors.left: parent.left; anchors.bottom: sessionButton.top; anchors.bottomMargin: 10
             visible: open; z: 100
-            color: Qt.rgba(0, 0, 0, 0.9); radius: 24; border.color: Qt.rgba(255, 255, 255, 0.15)
+            color: Qt.rgba(0, 0, 0, 0.9); radius: Math.min(22, height / 2); border.color: Qt.rgba(255, 255, 255, 0.15)
             ListView {
-                id: sessionList; anchors.fill: parent; anchors.margins: 10; model: sessionModel; clip: true; focus: sessionDropdown.open
+                id: sessionList; anchors.fill: parent; anchors.margins: 8; model: sessionModel; clip: true; focus: sessionDropdown.open
                 currentIndex: container.sessionIdx; highlightFollowsCurrentItem: true
-                highlight: Item { width: sessionList.width; height: 50; Rectangle { width: 6; height: 6; radius: 3; color: "#D71921"; anchors.left: parent.left; anchors.leftMargin: 15; anchors.verticalCenter: parent.verticalCenter } }
+                highlight: Item { width: sessionList.width; height: 44; Rectangle { width: 6; height: 6; radius: height / 2; color: container.accentColor; anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter } }
                 Keys.onUpPressed: decrementCurrentIndex(); Keys.onDownPressed: incrementCurrentIndex()
                 Keys.onReturnPressed: { container.sessionIdx = currentIndex; container.sessionDropdownOpen = false; loginPanel.focusPassword() }
                 delegate: MouseArea {
-                    width: sessionList.width; height: 50; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    width: sessionList.width; height: 44; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: { container.sessionIdx = index; container.sessionDropdownOpen = false; loginPanel.focusPassword() }
                     onEntered: sessionList.currentIndex = index
-                    Text { anchors.centerIn: parent; text: container.cleanSessionName(model.name || model.display || "SESSION").toUpperCase(); font.family: container.globalFont; font.pixelSize: 14; color: sessionList.currentIndex === index ? "#D71921" : Qt.rgba(255, 255, 255, 0.6) }
+                    Text { anchors.centerIn: parent; text: container.cleanSessionName(model.name || model.display || "SESSION").toUpperCase(); font.family: container.globalFont; font.pixelSize: 11; color: sessionList.currentIndex === index ? container.accentColor : Qt.rgba(255, 255, 255, 0.6) }
                 }
             }
         }
 
         MouseArea {
             id: sessionButton
-            width: parent.width; height: 44
+            width: parent.width; height: 38
             anchors.left: parent.left; anchors.bottom: parent.bottom
             hoverEnabled: true; cursorShape: Qt.PointingHandCursor
             onClicked: container.sessionDropdownOpen = !container.sessionDropdownOpen
             Rectangle {
-                anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55); radius: 22; border.color: Qt.rgba(255, 255, 255, 0.18)
+                anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55); radius: height / 2; border.color: Qt.rgba(255, 255, 255, 0.18)
                 RowLayout {
                     anchors.centerIn: parent; spacing: 8
-                    Text { text: container.activeSessionName().toUpperCase(); font.family: container.globalFont; font.pixelSize: 12; color: "white"; opacity: 0.75 }
-                    Text { text: "▾"; color: "white"; font.pixelSize: 10; opacity: 0.45 }
+                    Text { text: container.activeSessionName().toUpperCase(); font.family: container.globalFont; font.pixelSize: 10; color: "white"; opacity: 0.75 }
+                    Image {
+                        Layout.preferredWidth: 12
+                        Layout.preferredHeight: 12
+                        source: "assets/icons/chevron-down.svg"
+                        sourceSize: Qt.size(24, 24)
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        opacity: 0.6
+                        rotation: container.sessionDropdownOpen ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                    }
                 }
             }
         }
@@ -189,19 +249,13 @@ Rectangle {
 
     PowerMenu {
         id: powerMenu
-        anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.margins: 50
-        symbolFontName: symbolFont.name; fontName: container.globalFont; textColor: "white"
-        opacity: container.isUnlocked ? 0.5 : 1.0; Behavior on opacity { NumberAnimation { duration: 400 } }
-    }
-
-    Text {
-        text: "PRESS ANY KEY TO UNLOCK"; font.family: container.globalFont; font.pixelSize: 14; font.letterSpacing: 1
-        color: "white"
+        anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 50
+        fontName: container.globalFont; textColor: container.finalClockColor
+        accentColor: container.accentColor
         visible: container.readyToReveal
-        opacity: visible ? (container.isUnlocked ? 0.0 : 0.6) : 0.0
-        anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottomMargin: 40
-        Behavior on opacity { NumberAnimation { duration: 1000 } }
+        opacity: visible ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.OutQuint } }
     }
 
-    Keys.onEscapePressed: { container.isUnlocked = false; container.focus = true; }
+    Keys.onEscapePressed: { container.sessionDropdownOpen = false; loginPanel.closeDropdown(); loginPanel.focusPassword() }
 }

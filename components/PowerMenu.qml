@@ -1,43 +1,53 @@
-import QtQuick 2.15
-import QtQuick.Layouts 1.15
-import QtQuick.Controls 2.15
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls
+import QtQuick.Effects
 
 Item {
     id: root
-    width: 300
-    height: 100
+    width: 220
+    height: 48
 
     property color accentColor: "#D71921" // Nothing Red
     property color textColor: "white"
-    property string fontName: "monospace"
-    property string symbolFontName: "monospace"
+    property string fontName: ""
+    property string symbolFontName: ""
 
     RowLayout {
         id: powerRow
-        spacing: 20
+        spacing: 12
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.verticalCenter: parent.verticalCenter
 
         // Sleep
         Button {
             id: sleepBtn
-            Layout.preferredWidth: 48
-            Layout.preferredHeight: 48
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
 
             background: Rectangle {
-                color: Qt.rgba(0, 0, 0, 0.7)
-                radius: 24
-                border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.2)
-                border.width: 1
+                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, sleepBtn.hovered ? 0.22 : 0.12)
+                radius: height / 2
             }
 
             contentItem: Item {
-                Text {
+                Image {
+                    id: sleepIcon
                     anchors.centerIn: parent
-                    text: "󰤄"
-                    font.family: root.symbolFontName
-                    font.pixelSize: 20
-                    color: root.textColor
+                    width: 18
+                    height: 18
+                    source: "../assets/icons/sleep.svg"
+                    sourceSize: Qt.size(36, 36)
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                    visible: false
+                }
+                MultiEffect {
+                    source: sleepIcon
+                    anchors.fill: sleepIcon
+                    colorization: 1.0
+                    colorizationColor: root.textColor
                 }
             }
 
@@ -48,23 +58,32 @@ Item {
         // Restart
         Button {
             id: restartBtn
-            Layout.preferredWidth: 48
-            Layout.preferredHeight: 48
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
 
             background: Rectangle {
-                color: Qt.rgba(0, 0, 0, 0.7)
-                radius: 24
-                border.color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.2)
-                border.width: 1
+                color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, restartBtn.hovered ? 0.22 : 0.12)
+                radius: height / 2
             }
 
             contentItem: Item {
-                Text {
+                Image {
+                    id: restartIcon
                     anchors.centerIn: parent
-                    text: "󰑐"
-                    font.family: root.symbolFontName
-                    font.pixelSize: 20
-                    color: root.textColor
+                    width: 18
+                    height: 18
+                    source: "../assets/icons/restart.svg"
+                    sourceSize: Qt.size(36, 36)
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
+                    visible: false
+                }
+                MultiEffect {
+                    source: restartIcon
+                    anchors.fill: restartIcon
+                    colorization: 1.0
+                    colorizationColor: root.textColor
                 }
             }
 
@@ -75,23 +94,24 @@ Item {
         // Power (Red Accent)
         Button {
             id: powerBtn
-            Layout.preferredWidth: 60
-            Layout.preferredHeight: 60
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
 
             background: Rectangle {
                 color: root.accentColor
-                radius: 30
+                radius: height / 2
             }
 
             contentItem: Item {
-                Text {
+                Image {
                     anchors.centerIn: parent
-                    text: "󰐥"
-                    font.family: root.symbolFontName
-                    font.pixelSize: 24
-                    color: "white"
-                    // Manual nudge if the font baseline is off
-                    anchors.verticalCenterOffset: 0
+                    width: 20
+                    height: 20
+                    source: "../assets/icons/power.svg"
+                    sourceSize: Qt.size(40, 40)
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                 }
             }
 

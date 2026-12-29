@@ -1,15 +1,14 @@
-import QtQuick 2.15
-import QtQuick.Layouts 1.15
-import QtQuick.Controls 2.15
+import QtQuick
 
 Item {
     id: root
     width: 600
     height: 300
 
-    property string fontName: "serif"
+    property string fontName: ""
+    property string dateFontName: ""
     property color textColor: "transparent"
-    property string symbolFontName: "serif"
+    property string symbolFontName: ""
 
     function getOSLogo(name) {
         var n = name.toLowerCase()
@@ -39,46 +38,28 @@ Item {
     Column {
         anchors.left: parent.left
         anchors.top: parent.top
-        spacing: 0
+        spacing: 2
 
-        Row {
-            id: clockRow
-            spacing: 0
-            Repeater {
-                model: root.timeStr.length
-                Item {
-                    width: {
-                        var c = root.timeStr.charAt(index)
-                        if (c === "1") return 65
-                        if (c === ":") return 35
-                        return 95
-                    }
-                    height: 150
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.timeStr.charAt(index)
-                        font.family: root.fontName
-                        font.pixelSize: 150
-                        color: root.textColor
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                }
-            }
+        Text {
+            id: clockLabel
+            text: root.timeStr
+            font.family: root.fontName
+            font.pixelSize: 120
+            font.weight: Font.Bold
+            color: root.textColor
         }
 
-        Column {
+        Text {
+            id: dateLabel
             anchors.left: parent.left
-            anchors.leftMargin: 5
-            spacing: 0
-            Text {
-                id: dateLabel
-                text: Qt.formatDate(new Date(), "ddd, d MMM").toUpperCase()
-                font.family: root.fontName
-                font.pixelSize: 32
-                color: root.textColor
-                opacity: 0.9
-                topPadding: -10
-            }
+            anchors.leftMargin: 4
+            text: Qt.formatDate(new Date(), "ddd, d MMM").toUpperCase()
+            font.family: root.dateFontName || root.fontName
+            font.pixelSize: 20
+            font.weight: Font.Normal
+            font.letterSpacing: 0.5
+            color: root.textColor
+            opacity: 0.9
         }
     }
 
@@ -95,15 +76,15 @@ Item {
 
             if (config.use24HourClock === "true") {
                 // 24-hour format
-                var hStr = hours < 10 ? "0" + hours : "" + hours;
-                var mStr = minutes < 10 ? "0" + minutes : "" + minutes;
+                const hStr = hours < 10 ? "0" + hours : "" + hours;
+                const mStr = minutes < 10 ? "0" + minutes : "" + minutes;
                 root.timeStr = hStr + ":" + mStr;
             } else {
                 // 12-hour format
                 hours = hours % 12;
                 if (hours === 0) hours = 12;
-                var hStr12 = hours < 10 ? "0" + hours : "" + hours;
-                var mStr12 = minutes < 10 ? "0" + minutes : "" + minutes;
+                const hStr12 = hours < 10 ? "0" + hours : "" + hours;
+                const mStr12 = minutes < 10 ? "0" + minutes : "" + minutes;
                 root.timeStr = hStr12 + ":" + mStr12;
             }
         }

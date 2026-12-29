@@ -7,5 +7,7 @@ License=MIT
 Type=sddm-theme
 Version=1.0
 MainScript=Main.qml
+ConfigFile=theme.conf
 Screenshot=screenshot.png
+QtVersion=6
 X-SDDM-Theme-InterfaceVersion=2
